@@ -18105,7 +18105,6 @@ export function createTypeEvaluator(
                             /* diag */ undefined,
                             /* constraints */ undefined,
                             /* selfConstraints */ undefined,
-                            AssignTypeFlags.Default,
                             recursionCount
                         )
                     ) {

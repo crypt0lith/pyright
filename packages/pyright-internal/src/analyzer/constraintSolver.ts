@@ -45,6 +45,7 @@ import {
     TypeVarKind,
     TypeVarScopeId,
     TypeVarType,
+    UnknownType,
     Variance,
 } from './types';
 import {
@@ -644,16 +645,9 @@ function assignUnconstrainedTypeVar(
     const isInvariant = (flags & AssignTypeFlags.Invariant) !== 0;
     const isContravariant = (flags & AssignTypeFlags.Contravariant) !== 0 && !isInvariant;
 
-    // The nested bound-consistency checks below pass no constraint tracker,
-    // but when one is present they are part of a solve rather than a
-    // standalone assignability test, so a cyclic lower bound must still be
-    // rejected by the occurs check.
-    const nestedFlags = constraints
-        ? AssignTypeFlags.RejectCyclicLowerBound
-        : flags & AssignTypeFlags.RejectCyclicLowerBound;
-
     // Handle the unconstrained (but possibly bound) case.
     const curEntry = constraints?.getMainConstraintSet().getTypeVar(destType);
+    let isLowerBoundCyclic = false;
 
     let curUpperBound = curEntry?.upperBound;
     if (!curUpperBound && !TypeVarType.isSelf(destType)) {
@@ -766,7 +760,7 @@ function assignUnconstrainedTypeVar(
                     curLowerBound,
                     /* diag */ undefined,
                     /* constraints */ undefined,
-                    nestedFlags,
+                    AssignTypeFlags.Default,
                     recursionCount
                 )
             ) {
@@ -789,23 +783,14 @@ function assignUnconstrainedTypeVar(
             // (e.g. `R := F[R]` or `R := R | Awaitable[R]`), recording it as
             // the lower bound creates a cyclic constraint that subsequent
             // widening / substitution rounds expand into an exponentially
-            // growing recursive type. Such a constraint has no finite
-            // solution, so report the assignment as a failure rather than
-            // letting the analyzer hang. See microsoft/pyright#11413.
+            // growing recursive type. Such a constraint has no finite least
+            // solution. See microsoft/pyright#11413.
             //
             // Top-level union members that are exactly `destType` (e.g.
             // `T := T | int` arising from protocol matching against `T | int`)
             // are *not* considered cyclic - the original `adjSrcType` is
             // recorded as the lower bound and existing logic resolves it.
-            if (
-                (constraints || (flags & AssignTypeFlags.RejectCyclicLowerBound) !== 0) &&
-                typeVarOccursIn(destType, adjSrcType)
-            ) {
-                diag?.addMessage(
-                    LocAddendum.typeAssignmentMismatch().format(evaluator.printSrcDestTypes(adjSrcType, destType))
-                );
-                return false;
-            }
+            isLowerBoundCyclic = typeVarOccursIn(destType, adjSrcType);
             newLowerBound = adjSrcType;
         } else if (isTypeSame(curLowerBound, adjSrcType, {}, recursionCount)) {
             // If this is an invariant context and there is currently no upper bound
@@ -820,13 +805,14 @@ function assignUnconstrainedTypeVar(
                 // or partly unknown, in which case we'll replace it with a known type
                 // as long as it doesn't violate the current lower bound.
                 if (
+                    !curEntry?.isLowerBoundCyclic &&
                     isPartlyUnknown(curLowerBound) &&
                     !isUnknown(adjSrcType) &&
                     evaluator.assignType(
                         adjSrcType,
                         curLowerBound,
                         /* diag */ undefined,
-                        constraints,
+                        constraints?.clone(),
                         AssignTypeFlags.Default,
                         recursionCount
                     )
@@ -938,7 +924,7 @@ function assignUnconstrainedTypeVar(
                     newLowerBound,
                     diag?.createAddendum(),
                     /* constraints */ undefined,
-                    nestedFlags,
+                    AssignTypeFlags.Default,
                     recursionCount
                 )
             ) {
@@ -962,7 +948,7 @@ function assignUnconstrainedTypeVar(
                         newLowerBound,
                         diag?.createAddendum(),
                         /* constraints */ undefined,
-                        nestedFlags,
+                        AssignTypeFlags.Default,
                         recursionCount
                     )
                 ) {
@@ -977,10 +963,6 @@ function assignUnconstrainedTypeVar(
                 }
             }
         }
-    }
-
-    if (!newUpperBound && isInvariant) {
-        newUpperBound = newLowerBound;
     }
 
     // If there's a bound type, make sure the source is assignable to it.
@@ -1024,11 +1006,22 @@ function assignUnconstrainedTypeVar(
         }
     }
 
+    // Record a cyclic lower bound as Unknown to break the cycle, so the
+    // self-reference doesn't propagate.
+    if (isLowerBoundCyclic) {
+        newLowerBound = UnknownType.create();
+    }
+
+    if (!newUpperBound && isInvariant) {
+        newUpperBound = newLowerBound;
+    }
+
     constraints?.setBounds(
         destType,
         newLowerBound,
         newUpperBound,
-        (flags & (AssignTypeFlags.PopulateExpectedType | AssignTypeFlags.RetainLiteralsForTypeVar)) !== 0
+        (flags & (AssignTypeFlags.PopulateExpectedType | AssignTypeFlags.RetainLiteralsForTypeVar)) !== 0,
+        isLowerBoundCyclic || curEntry?.isLowerBoundCyclic
     );
 
     return true;

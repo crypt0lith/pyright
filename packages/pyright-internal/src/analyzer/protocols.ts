@@ -786,11 +786,7 @@ function assignToProtocolInternal(
 
     let typesAreConsistent = true;
     const checkedSymbolSet = new Set<string>();
-    let assignTypeFlags =
-        flags &
-        (AssignTypeFlags.OverloadOverlap |
-            AssignTypeFlags.PartialOverloadOverlap |
-            AssignTypeFlags.RejectCyclicLowerBound);
+    let assignTypeFlags = flags & (AssignTypeFlags.OverloadOverlap | AssignTypeFlags.PartialOverloadOverlap);
 
     assignTypeFlags |= containsLiteralType(srcType, /* includeTypeArgs */ true)
         ? AssignTypeFlags.RetainLiteralsForTypeVar
@@ -1043,7 +1039,6 @@ function assignToProtocolInternal(
                             subDiag?.createAddendum(),
                             protocolConstraints,
                             selfSolution,
-                            assignTypeFlags,
                             recursionCount
                         )
                     ) {

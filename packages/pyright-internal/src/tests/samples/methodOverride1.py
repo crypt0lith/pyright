@@ -556,9 +556,8 @@ class Base9:
 
 
 class Derived9(Base9):
-    # This should generate an error because the base method accepts an
-    # argument typed `Callable[[], T | Awaitable[T]] | Box9[T]`, which needs
-    # a single T that the override cannot satisfy.
+    # This should generate a reportIncompatibleMethodOverride error
+    # but does not currently.
     def method1[T](self, x: Callable[[], T] | Box9[T]) -> None: ...
 
 
@@ -567,6 +566,6 @@ class Base10:
 
 
 class Derived10(Base10):
-    # This should generate an error because Box9 pins T invariantly, so
-    # the override's callable cannot accept one returning Awaitable[T].
+    # This should generate a reportIncompatibleMethodOverride error
+    # but does not currently.
     def method1[T](self, x: Callable[[], T], b: Box9[T]) -> None: ...

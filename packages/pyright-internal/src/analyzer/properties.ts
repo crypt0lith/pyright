@@ -560,7 +560,6 @@ export function assignProperty(
     diag: DiagnosticAddendum | undefined,
     constraints?: ConstraintTracker,
     selfSolution?: ConstraintSolution,
-    flags = AssignTypeFlags.Default,
     recursionCount = 0
 ): boolean {
     const srcObjectToBind = isClass(srcClass) ? ClassType.cloneAsInstance(srcClass) : undefined;
@@ -641,7 +640,7 @@ export function assignProperty(
                     boundSrcAccessType,
                     diag,
                     constraints,
-                    flags & AssignTypeFlags.RejectCyclicLowerBound,
+                    AssignTypeFlags.Default,
                     recursionCount
                 )
             ) {

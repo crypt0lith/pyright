@@ -33,6 +33,10 @@ export interface TypeVarConstraints {
 
     // Should the lower bound include literal values?
     retainLiterals?: boolean;
+
+    // Was the lower bound widened to Unknown because the source
+    // referenced the type variable itself?
+    isLowerBoundCyclic?: boolean;
 }
 
 // Records the constraints information for a set of type variables
@@ -58,7 +62,13 @@ export class ConstraintSet {
         const constraintSet = new ConstraintSet();
 
         this._typeVarMap.forEach((value) => {
-            constraintSet.setBounds(value.typeVar, value.lowerBound, value.upperBound, value.retainLiterals);
+            constraintSet.setBounds(
+                value.typeVar,
+                value.lowerBound,
+                value.upperBound,
+                value.retainLiterals,
+                value.isLowerBoundCyclic
+            );
         });
 
         if (this._scopeIds) {
@@ -122,13 +132,20 @@ export class ConstraintSet {
         return score;
     }
 
-    setBounds(typeVar: TypeVarType, lowerBound: Type | undefined, upperBound?: Type, retainLiterals?: boolean) {
+    setBounds(
+        typeVar: TypeVarType,
+        lowerBound: Type | undefined,
+        upperBound?: Type,
+        retainLiterals?: boolean,
+        isLowerBoundCyclic?: boolean
+    ) {
         const key = TypeVarType.getNameWithScope(typeVar);
         this._typeVarMap.set(key, {
             typeVar,
             lowerBound,
             upperBound,
             retainLiterals,
+            isLowerBoundCyclic,
         });
     }
 
@@ -222,7 +239,13 @@ export class ConstraintTracker {
 
     copyBounds(entry: TypeVarConstraints) {
         this._constraintSets.forEach((set) => {
-            set.setBounds(entry.typeVar, entry.lowerBound, entry.upperBound, entry.retainLiterals);
+            set.setBounds(
+                entry.typeVar,
+                entry.lowerBound,
+                entry.upperBound,
+                entry.retainLiterals,
+                entry.isLowerBoundCyclic
+            );
         });
     }
 
@@ -249,9 +272,15 @@ export class ConstraintTracker {
         return this._constraintSets.every((set) => set.isEmpty());
     }
 
-    setBounds(typeVar: TypeVarType, lowerBound: Type | undefined, upperBound?: Type, retainLiterals?: boolean) {
+    setBounds(
+        typeVar: TypeVarType,
+        lowerBound: Type | undefined,
+        upperBound?: Type,
+        retainLiterals?: boolean,
+        isLowerBoundCyclic?: boolean
+    ) {
         return this._constraintSets.forEach((set) => {
-            set.setBounds(typeVar, lowerBound, upperBound, retainLiterals);
+            set.setBounds(typeVar, lowerBound, upperBound, retainLiterals, isLowerBoundCyclic);
         });
     }
 
