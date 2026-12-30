@@ -686,20 +686,7 @@ function isConstraintTrackerSame(context1: ConstraintTracker | undefined, contex
         return context1 === context2;
     }
 
-    if (!context1.isSame(context2)) {
-        return false;
-    }
-
-    return context1.getConstraintSets().every((set, index) => {
-        const other = context2.getConstraintSet(index);
-        const scopes = Array.from(set.getScopeIds());
-        const otherScopes = Array.from(other.getScopeIds());
-        return (
-            scopes.length === otherScopes.length &&
-            scopes.every((scope, scopeIndex) => scope === otherScopes[scopeIndex]) &&
-            set.getTypeVars().every((entry) => entry.retainLiterals === other.getTypeVar(entry.typeVar)?.retainLiterals)
-        );
-    });
+    return context1.isSame(context2);
 }
 
 function assignToProtocolInternal(
